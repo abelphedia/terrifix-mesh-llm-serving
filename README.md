@@ -183,3 +183,32 @@ docker compose up -d --force-recreate gateway
 
 
 
+
+
+## Appendix: Proposed Serving Extensions
+
+This appendix describes proposed work for the assessment. The current project demonstrates a FastAPI gateway, a local mock, and a Modal-hosted vLLM endpoint. The items below are design proposals; they are not implemented capabilities in this repository.
+
+### 1. vLLM monitoring
+
+Scrape vLLM's Prometheus-compatible `/metrics` endpoint with Prometheus and use Grafana for dashboards and alerts. For the current vLLM 0.10.2 image, track request counts and queue depth (`vllm:num_requests_running`, `vllm:num_requests_waiting`), GPU KV-cache use (`vllm:gpu_cache_usage_perc`), successful requests, prompt and generated tokens, queue time, end-to-end latency, time to first token, and time per output token. Collect host CPU, memory, GPU utilization, VRAM, restarts, and health checks alongside the vLLM metrics.
+
+Alert on service unavailability, sustained request errors or queue growth, latency outside the agreed SLO, cache pressure, and GPU memory exhaustion. Keep prompt and response text, API keys, and personal data out of metrics and labels. Confirm metric names against the pinned vLLM image before deploying dashboards. See the [vLLM 0.10.2 metrics reference](https://docs.vllm.ai/en/v0.10.2/design/metrics.html).
+
+### 2. Multiple inference backends
+
+Keep the gateway's client-facing OpenAI-compatible API stable and add a backend adapter interface for model listing, chat completions, streaming, health, and supported capabilities. Implement separate adapters for vLLM, SGLang, and NVIDIA TensorRT-LLM. Select the backend through deployment configuration at first; only add routing rules after the team has agreed how model, streaming, errors, timeouts, and tool-call behavior should map across engines.
+
+Run the same API contract and inference-quality checks against each adapter. Record backend and model version in operational telemetry, but do not log prompts or credentials. This separates API clients from serving-engine choices while keeping engine-specific behavior inside the adapters.
+
+### 3. CPU-serving optimization
+
+Treat CPU inference as a measured low-resource mode, not an assumed equivalent to GPU serving. Establish a quality and latency baseline, then benchmark a small model using a CPU runtime such as llama.cpp with a supported quantized model, or ONNX Runtime where the model is supported. Vary quantization, thread count, batching, context length, and concurrency.
+
+For each configuration, measure task accuracy, time to first token, end-to-end latency, tokens per second, peak RAM, and CPU utilization. Use representative prompts and the same tool-call evaluation set as GPU tests. Choose an acceptable operating point with the customer, cap concurrency and context if needed, and document when requests should be queued or rejected. CPU serving is a proposed optimization path and has not been added to this project.
+
+### 4. Dynamic GPU LoRA serving
+
+Use a trusted adapter registry and map authenticated tenants to approved adapter names. The gateway selects the adapter from that mapping; the caller and model do not provide arbitrary adapter paths. Keep adapter load and unload controls on a restricted administrative path, verify adapter provenance, and enforce limits for adapter count, rank, and GPU memory. Track load time, memory use, failures, and which approved adapter handled a request.
+
+vLLM 0.10.2 documents runtime LoRA load and unload endpoints, but enabling runtime updates is security-sensitive. Restrict those endpoints to trusted administrators, test tenant isolation and adapter lifecycle under concurrency, and retain a rollback path. Dynamic LoRA is a proposed capability and is not configured in the current Modal deployment. See the [vLLM 0.10.2 LoRA serving documentation](https://docs.vllm.ai/en/v0.10.2/features/lora.html).
