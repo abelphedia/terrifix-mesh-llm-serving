@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TerrifiX Mesh</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; color: #17212b; background: #f3f6f8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 800px; margin: 40px auto; padding: 24px; }
+    h1 { margin: 0 0 4px; font-size: 1.7rem; }
+    .sub { margin: 0 0 24px; color: #52616f; }
+    .panel { background: white; border: 1px solid #dce3e8; border-radius: 12px; padding: 20px; box-shadow: 0 8px 28px #19334a0a; }
+    label { display: block; font-weight: 600; margin: 12px 0 6px; }
+    input, textarea { width: 100%; border: 1px solid #c8d2da; border-radius: 8px; padding: 10px 12px; font: inherit; }
+    textarea { min-height: 90px; resize: vertical; }
+    button { border: 0; border-radius: 8px; padding: 10px 16px; background: #155eef; color: white; font: inherit; font-weight: 600; cursor: pointer; margin-top: 14px; }
+    button:disabled { opacity: .55; cursor: wait; }
+    #status { min-height: 1.5em; color: #52616f; }
+    #answer { min-height: 100px; margin-top: 16px; padding: 14px; border-radius: 8px; background: #f5f7f9; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .note { color: #52616f; font-size: .9rem; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>TerrifiX Mesh</h1>
+  <p class="sub">OpenAI-compatible chat through the FastAPI gateway</p>
+  <section class="panel">
+    <label for="apiKey">Gateway API key</label>
+    <input id="apiKey" type="password" autocomplete="off" placeholder="Enter GATEWAY_API_KEY">
+    <p class="note">For local Compose, the example key is <code>local-dev-key-change-me</code>. Replace it in your .env file.</p>
+    <label for="prompt">Message</label>
+    <textarea id="prompt" placeholder="Ask something..."></textarea>
+    <button id="send">Send</button>
+    <p id="status" role="status"></p>
+    <div id="answer" aria-live="polite"></div>
+  </section>
+</main>
+<script>
+const button = document.querySelector('#send');
+button.addEventListener('click', async () => {
+  const key = document.querySelector('#apiKey').value.trim();
+  const prompt = document.querySelector('#prompt').value.trim();
+  const answer = document.querySelector('#answer');
+  const status = document.querySelector('#status');
+  if (!key || !prompt) { status.textContent = 'Enter the gateway key and a message.'; return; }
+  button.disabled = true; answer.textContent = ''; status.textContent = 'Connecting...';
+  try {
+    const response = await fetch('/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+      body: JSON.stringify({ model: 'mesh-small', messages: [{ role: 'user', content: prompt }], stream: true })
+    });
+    if (!response.ok) { const body = await response.text(); throw new Error(`${response.status}: ${body}`); }
+    status.textContent = 'Streaming response...';
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+      const lines = buffer.split('\n'); buffer = lines.pop() || '';
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const data = line.slice(6).trim();
+        if (data === '[DONE]') continue;
+        try { const event = JSON.parse(data); answer.textContent += event.choices?.[0]?.delta?.content || ''; } catch (_) { }
+      }
+      if (done) break;
+    }
+    status.textContent = 'Complete.';
+  } catch (error) { status.textContent = `Request failed: ${error.message}`; }
+  finally { button.disabled = false; }
+});
+</script>
+</body>
+</html>

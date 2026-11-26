@@ -1,0 +1,32 @@
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    environment:
+      GATEWAY_API_KEY: ${GATEWAY_API_KEY:-local-dev-key-change-me}
+      UPSTREAM_URL: ${UPSTREAM_URL:-http://mock-inference:8001/v1}
+      MODAL_PROXY_KEY: ${MODAL_PROXY_KEY:-}
+      MODAL_PROXY_SECRET: ${MODAL_PROXY_SECRET:-}
+    ports:
+      - "127.0.0.1:8080:8000"
+    depends_on:
+      mock-inference:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  mock-inference:
+    build: ./mock-inference
+    expose:
+      - "8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+
