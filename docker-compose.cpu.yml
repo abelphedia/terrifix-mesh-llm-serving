@@ -1,0 +1,21 @@
+services:
+  llama-cpp-cpu:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    command:
+      - -m
+      - /models/${GGUF_MODEL:-model.gguf}
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - -c
+      - "${LLAMA_CONTEXT:-2048}"
+      - -t
+      - "${LLAMA_THREADS:-4}"
+      - -np
+      - "${LLAMA_PARALLEL:-1}"
+    volumes:
+      - ./models:/models:ro
+    ports:
+      - "127.0.0.1:8081:8080"
+    restart: unless-stopped

@@ -5,6 +5,7 @@ services:
       dockerfile: gateway/Dockerfile
     environment:
       GATEWAY_API_KEY: ${GATEWAY_API_KEY:-local-dev-key-change-me}
+      INFERENCE_BACKEND: ${INFERENCE_BACKEND:-vllm}
       UPSTREAM_URL: ${UPSTREAM_URL:-http://mock-inference:8001/v1}
       MODAL_PROXY_KEY: ${MODAL_PROXY_KEY:-}
       MODAL_PROXY_SECRET: ${MODAL_PROXY_SECRET:-}
@@ -28,5 +29,15 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
-
-
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      gateway:
+        condition: service_healthy
